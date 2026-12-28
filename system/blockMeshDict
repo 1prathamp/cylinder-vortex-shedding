@@ -1,0 +1,110 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     | Website:  https://openfoam.org
+    \\  /    A nd           | Version:  14
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      blockMeshDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+// Cylinder of diameter 1 at the origin. Four curved blocks wrap around it out
+// to a 4 x 4 square, and eight straight blocks fill the rest of the box.
+
+refine          1;      // 1.5 = 1.5 times as many cells in each direction
+
+ring            #calc "int(round(40*$refine))";    // cylinder to square
+side            #calc "int(round(40*$refine))";    // along each side of the square
+far             #calc "int(round(30*$refine))";    // square to inlet and sides
+wake            #calc "int(round(150*$refine))";   // square to outlet
+
+c               0.35355339;    // 0.5*cos(45 degrees)
+mc              -0.35355339;
+
+vertices
+(
+    (-20 -20 0) (-2 -20 0) (2 -20 0) (30 -20 0)
+    (-20  -2 0) (-2  -2 0) (2  -2 0) (30  -2 0)
+    (-20   2 0) (-2   2 0) (2   2 0) (30   2 0)
+    (-20  20 0) (-2  20 0) (2  20 0) (30  20 0)
+    ($mc $mc 0) ($c $mc 0) ($c $c 0) ($mc $c 0)
+
+    (-20 -20 1) (-2 -20 1) (2 -20 1) (30 -20 1)
+    (-20  -2 1) (-2  -2 1) (2  -2 1) (30  -2 1)
+    (-20   2 1) (-2   2 1) (2   2 1) (30   2 1)
+    (-20  20 1) (-2  20 1) (2  20 1) (30  20 1)
+    ($mc $mc 1) ($c $mc 1) ($c $c 1) ($mc $c 1)
+);
+
+blocks
+(
+    // around the cylinder
+    hex (17 6 10 18 37 26 30 38) ($ring $side 1) simpleGrading (8 1 1)
+    hex (18 10 9 19 38 30 29 39) ($ring $side 1) simpleGrading (8 1 1)
+    hex (19 9 5 16 39 29 25 36)  ($ring $side 1) simpleGrading (8 1 1)
+    hex (16 5 6 17 36 25 26 37)  ($ring $side 1) simpleGrading (8 1 1)
+
+    // below, level with, and above the square
+    hex (0 1 5 4 20 21 25 24)    ($far $far 1)   simpleGrading (0.0666667 0.0666667 1)
+    hex (1 2 6 5 21 22 26 25)    ($side $far 1)  simpleGrading (1 0.0666667 1)
+    hex (2 3 7 6 22 23 27 26)    ($wake $far 1)  simpleGrading (3 0.0666667 1)
+    hex (4 5 9 8 24 25 29 28)    ($far $side 1)  simpleGrading (0.0666667 1 1)
+    hex (6 7 11 10 26 27 31 30)  ($wake $side 1) simpleGrading (3 1 1)
+    hex (8 9 13 12 28 29 33 32)  ($far $far 1)   simpleGrading (0.0666667 15 1)
+    hex (9 10 14 13 29 30 34 33) ($side $far 1)  simpleGrading (1 15 1)
+    hex (10 11 15 14 30 31 35 34) ($wake $far 1) simpleGrading (3 15 1)
+);
+
+edges
+(
+    arc 17 18 (0.5 0 0)
+    arc 18 19 (0 0.5 0)
+    arc 19 16 (-0.5 0 0)
+    arc 16 17 (0 -0.5 0)
+    arc 37 38 (0.5 0 1)
+    arc 38 39 (0 0.5 1)
+    arc 39 36 (-0.5 0 1)
+    arc 36 37 (0 -0.5 1)
+);
+
+defaultPatch
+{
+    name frontAndBack;
+    type empty;
+}
+
+boundary
+(
+    inlet
+    {
+        type patch;
+        faces ((0 4 24 20) (4 8 28 24) (8 12 32 28));
+    }
+    outlet
+    {
+        type patch;
+        faces ((3 7 27 23) (7 11 31 27) (11 15 35 31));
+    }
+    sides
+    {
+        type patch;
+        faces
+        (
+            (0 1 21 20) (1 2 22 21) (2 3 23 22)
+            (12 13 33 32) (13 14 34 33) (14 15 35 34)
+        );
+    }
+    cylinder
+    {
+        type wall;
+        faces ((17 18 38 37) (18 19 39 38) (19 16 36 39) (16 17 37 36));
+    }
+);
+
+// ************************************************************************* //
