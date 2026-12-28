@@ -1,6 +1,6 @@
 # Vortex shedding behind cylinders
 
-Water flowing past a cylinder, simulated in 2D in OpenFOAM and compared with my team's own water tunnel measurements. At Reynolds number 100 the Strouhal number is within 0.1% of the published value. At the four Reynolds numbers we measured, the simulation is 10% to 13% above the tunnel at three of them and 51% above at the fourth, where our measurement looks wrong.
+Water flowing past a cylinder, simulated in 2D in OpenFOAM and compared with my team's own water tunnel measurements. At Reynolds number 100 the Strouhal number is within 0.1% of the published value. At the four Reynolds numbers we measured, the simulation is 10% to 13% above the tunnel at three of them and 51% above at the fourth, a gap I have not been able to explain.
 
 ![Strouhal number from OpenFOAM, the water tunnel and published data](images/strouhal.png)
 
@@ -46,20 +46,20 @@ The Strouhal number comes from the lift force, which goes up and down once for e
 
 **The gap above Re = 260.** The simulation drifts further above the published fit as the Reynolds number rises. Real wakes become three-dimensional somewhere between 180 and 260, and a 2D simulation cannot do that. That is the likely reason, but I have not tested it with a 3D run.
 
-**The water tunnel.** All four measurements are below the simulation. We counted vortices by eye for 15 seconds, so missing one matters. The bars in the plot show that error alone, and it covers the gap at only one of the four points.
+**The water tunnel.** All four measurements are below the simulation. We counted whole vortices over 15 seconds, so each count is only good to about one vortex. The bars in the plot show that limit alone, and it covers the gap at only one of the four points.
 
-**The odd point at Re = 444.** Both the simulation and the published fit say about 0.21 to 0.22, and we measured 0.146. This was our fastest flow, and two things could be behind it:
+**The odd point at Re = 444.** Both the simulation and the published fit say about 0.21 to 0.22, and we measured 0.146. The repeat counts agreed closely and we rechecked them, so I take the count as right. The cause is open. Some possibilities, none of them tested:
 
-- We missed vortices. Our repeat counts agreed closely with each other, so this would have to be the same mistake every time, not random slips. On its own it would take about one missed vortex in three.
-- We overestimated the flow speed. It is about 8% above the trend of our slower tunnel settings. Correcting for that would close only about a fifth of the gap to the published fit.
+- The water was slower than we thought. We measured the flow speed separately from the counting. The count would match the published fit if the water was about 28% slower than that, which is close to our next slower tunnel setting.
+- The dye tube, which sat close to the cylinder, disturbed the flow.
 
-Neither is confirmed, so the point stays in the plot exactly as we measured it.
+The point stays in the plot exactly as we measured it.
 
 All the numbers are in [results/comparison.csv](results/comparison.csv).
 
 ## What I learned
 
-Having two references is much better than one. With only the tunnel data, the 51% gap could have been the simulation's fault. The published fit is within 6.2% of the simulation there, so the measurement is the likelier problem.
+Having two references is much better than one. With only the tunnel data, the 51% gap could have been the simulation's fault. The published fit is within 6.2% of the simulation there, so the simulation is unlikely to be the main cause.
 
 Not tested: a 3D run, a wider box, and the effect of the tunnel's walls or the dye tube.
 

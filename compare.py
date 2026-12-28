@@ -42,7 +42,7 @@ def runs():
 
 
 def read_lab():
-    """Water tunnel rows: Reynolds number, Strouhal number and the error from miscounting one vortex."""
+    """Water tunnel rows: Reynolds number, Strouhal number and the effect of one vortex more or less."""
     return np.loadtxt(HERE / "reference" / "lab-measurements.csv", delimiter=",", skiprows=1)
 
 

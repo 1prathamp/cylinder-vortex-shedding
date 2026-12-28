@@ -24,10 +24,10 @@ runs = [run for run in simulated() if run["mesh"] == 1 and run["strouhal"]]
 axes.plot([r["re"] for r in runs], [r["strouhal"] for r in runs], "o", color=BLUE, ms=8,
           mec="white", mew=1.5, label="OpenFOAM, 2D", zorder=3)
 
-re, strouhal, miscount = read_lab().T
-axes.errorbar(re, strouhal, miscount,
+re, strouhal, one_vortex = read_lab().T
+axes.errorbar(re, strouhal, one_vortex,
               fmt="s", color=ORANGE, ms=8, mec="white", mew=1.5, capsize=3, zorder=4,
-              label="Water tunnel, bars show a miscount of one vortex")
+              label="Water tunnel, bars show one vortex more or less")
 
 axes.set(xlabel="Reynolds number", ylabel="Strouhal number", xlim=(0, 500), ylim=(0.1, 0.25))
 axes.legend(frameon=False, loc="lower right")
