@@ -48,7 +48,12 @@ The Strouhal number comes from the lift force, which goes up and down once for e
 
 **The water tunnel.** All four measurements are below the simulation. We counted vortices by eye for 15 seconds, so missing one matters. The bars in the plot show that error alone, and it covers the gap at only one of the four points.
 
-**The odd point at Re = 444.** Both the simulation and the published fit say about 0.21 to 0.22, and we measured 0.146. This was our fastest flow. Missing about one vortex in three would explain it, which fits with fast vortices being hard to count. There is no way to confirm that from the simulation.
+**The odd point at Re = 444.** Both the simulation and the published fit say about 0.21 to 0.22, and we measured 0.146. This was our fastest flow, and two things could be behind it:
+
+- We missed vortices. Our repeat counts agreed closely with each other, so this would have to be the same mistake every time, not random slips. On its own it would take about one missed vortex in three.
+- We overestimated the flow speed. It is about 8% above the trend of our slower tunnel settings. Correcting for that would close only about a fifth of the gap to the published fit.
+
+Neither is confirmed, so the point stays in the plot exactly as we measured it.
 
 All the numbers are in [results/comparison.csv](results/comparison.csv).
 
