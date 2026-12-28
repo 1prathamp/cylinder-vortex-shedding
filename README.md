@@ -65,7 +65,7 @@ Not tested: a 3D run, a wider box, and the effect of the tunnel's walls or the d
 
 ## Run it yourself
 
-You need OpenFOAM 14 and Python with NumPy and Matplotlib. All nine runs took 56 minutes on 12 processor cores.
+You need OpenFOAM 14 and Python with Matplotlib. All nine runs took 56 minutes on 12 processor cores.
 
 ```bash
 . /opt/openfoam14/etc/bashrc

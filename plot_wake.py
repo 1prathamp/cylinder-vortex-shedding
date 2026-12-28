@@ -1,39 +1,67 @@
-"""Draws the vorticity at the end of four runs, saved as images/wake.png."""
-import re
+"""Draws the spinning flow behind the cylinder for four runs, saved as images/wake.png."""
 import matplotlib
 matplotlib.use("Agg")  # no window, just save the file
 import matplotlib.pyplot as plt
-import numpy as np
 
-from compare import HERE, runs
+DARK = "#15171f"
+GREY = "#555b6e"
 
-SHOW = (26.8, 51.3, 202, 444)
-INK, SOFT = "#15171f", "#555b6e"
-
+# make the plot look a bit nicer
 plt.rcParams.update({
-    "font.size": 11, "text.color": INK, "axes.labelcolor": INK, "axes.edgecolor": SOFT,
-    "xtick.color": SOFT, "ytick.color": SOFT, "axes.spines.top": False, "axes.spines.right": False,
+    "font.size": 11, "text.color": DARK, "axes.labelcolor": DARK, "axes.edgecolor": GREY,
+    "xtick.color": GREY, "ytick.color": GREY, "axes.spines.top": False, "axes.spines.right": False,
 })
 
-
-def read_vectors(path):
-    """The value in every cell from an OpenFOAM vector file."""
-    block = re.search(r"internalField\s+nonuniform\s+List<vector>\s*\d+\s*\((.*?)\n\)", path.read_text(), re.S)
-    return np.array(re.sub(r"[()]", " ", block.group(1)).split(), dtype=float).reshape(-1, 3)
+# the runs to draw: (Reynolds number, time the run ended)
+WAKES = [(26.8, 200), (51.3, 600), (202, 200), (444, 200)]
 
 
-folders = {number: folder for number, mesh, folder in runs() if mesh == 1}
-figure, rows = plt.subplots(len(SHOW), 1, figsize=(9, 9), sharex=True, layout="constrained")
-for axes, number in zip(rows, SHOW):
-    folder = folders[number]
-    last = max((f for f in folder.iterdir() if f.name.isdigit() and f.name != "0"), key=lambda f: int(f.name))
-    x, y, _ = read_vectors(last / "C").T
-    spin = read_vectors(last / "vorticity")[:, 2]
-    near = (x > -3) & (x < 21) & (abs(y) < 4)
-    picture = axes.tripcolor(x[near], y[near], spin[near], cmap="RdBu_r", vmin=-2, vmax=2, shading="gouraud")
-    axes.add_patch(plt.Circle((0, 0), 0.5, color=INK))
-    axes.set(aspect="equal", xlim=(-2, 20), ylim=(-3, 3), ylabel="y / D", title=f"Reynolds number {number:g}")
-rows[-1].set_xlabel("x / D")
+def read_cells(path):
+    """Reads an OpenFOAM file with one (x y z) line per cell."""
+    cells = []
+    reading = False
+    with open(path) as file:
+        for line in file:
+            line = line.strip()
+            if line == "(":    # the list starts here
+                reading = True
+            elif line == ")":  # and ends here, the rest is walls and edges
+                break
+            elif reading:
+                x, y, z = line.strip("()").split()
+                cells.append([float(x), float(y), float(z)])
+    return cells
+
+
+figure, rows = plt.subplots(4, 1, figsize=(9, 9), sharex=True, layout="constrained")
+for i in range(4):
+    re, end_time = WAKES[i]
+    axes = rows[i]
+    folder = f"runs/re{re}-mesh1/{end_time}"
+    centres = read_cells(folder + "/C")            # where each cell is
+    vorticity = read_cells(folder + "/vorticity")  # how fast the flow spins there
+
+    # only keep the cells near the cylinder and its wake
+    x = []
+    y = []
+    spin = []
+    for cell in range(len(centres)):
+        cell_x = centres[cell][0]
+        cell_y = centres[cell][1]
+        if cell_x > -3 and cell_x < 21 and cell_y > -4 and cell_y < 4:
+            x.append(cell_x)
+            y.append(cell_y)
+            spin.append(vorticity[cell][2])  # 2D flow only spins about z
+
+    # colour = spin. Red is anticlockwise, blue is clockwise
+    picture = axes.tripcolor(x, y, spin, cmap="RdBu_r", vmin=-2, vmax=2, shading="gouraud")
+    axes.add_patch(plt.Circle((0, 0), 0.5, color=DARK))  # the cylinder
+    axes.set_aspect("equal")
+    axes.set_xlim(-2, 20)
+    axes.set_ylim(-3, 3)
+    axes.set_ylabel("y / D")
+    axes.set_title(f"Reynolds number {re}")
+
+rows[3].set_xlabel("x / D")
 figure.colorbar(picture, ax=rows, label="Vorticity × D / U (red turns anticlockwise)", shrink=0.5, extend="both")
-(HERE / "images").mkdir(exist_ok=True)
-figure.savefig(HERE / "images" / "wake.png", dpi=160)
+figure.savefig("images/wake.png", dpi=160)

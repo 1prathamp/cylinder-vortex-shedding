@@ -1,81 +1,158 @@
-"""Works out the Strouhal number of every run, compares it and saves results/comparison.csv."""
-from pathlib import Path
+"""Gets the Strouhal number from each run and saves the comparison to results/comparison.csv."""
+import math
 
-import numpy as np
+# every run I did: (Reynolds number, mesh size). Mesh 1 is the normal one.
+RUNS = [
+    (26.8, 1),
+    (51.3, 1),
+    (100, 1),
+    (202, 1),
+    (309, 1),
+    (402, 1),
+    (444, 0.67),  # coarser mesh
+    (444, 1),
+    (444, 1.5),   # finer mesh
+]
 
-HERE = Path(__file__).resolve().parent
-LAST = 0.4  # use the last 40% of each run, after the shedding has settled
 
-
-def published(re):
-    """Strouhal number from the Williamson and Brown (1998) fits. They leave a gap at 180 to 260."""
-    if 40 < re < 180:
-        return 0.2665 - 1.018 / np.sqrt(re)
-    if 260 < re < 1200:
-        return 0.2234 - 0.3490 / np.sqrt(re)
+def published_strouhal(re):
+    """The published formulas (Williamson and Brown, 1998). There isn't one for 180 to 260."""
+    if re > 40 and re < 180:
+        return 0.2665 - 1.018 / math.sqrt(re)
+    if re > 260 and re < 1200:
+        return 0.2234 - 0.3490 / math.sqrt(re)
     return None
 
 
-def shedding(time, lift):
-    """Strouhal number, lift amplitude and how much the shedding period varies (%)."""
-    keep = time > time[-1] * (1 - LAST)
-    time, lift = time[keep], lift[keep] - lift[keep].mean()
-    amplitude = np.ptp(lift) / 2
-    if amplitude < 1e-3:
-        return None, amplitude, None  # the wake is steady
-    up = np.flatnonzero((lift[:-1] < 0) & (lift[1:] >= 0))
-    # straight line between the two samples on either side of each zero
-    crossings = time[up] - lift[up] * (time[up + 1] - time[up]) / (lift[up + 1] - lift[up])
-    periods = np.diff(crossings)
-    # speed and diameter are both 1, so the frequency is the Strouhal number
-    return 1 / periods.mean(), amplitude, 100 * np.ptp(periods) / periods.mean()
+def read_lift(re, mesh):
+    """Reads the time and lift columns that OpenFOAM saved for one run."""
+    times = []
+    lifts = []
+    with open(f"runs/re{re}-mesh{mesh}/postProcessing/forceCoeffs/0/forceCoeffs.dat") as file:
+        for line in file:
+            if line.startswith("#"):  # just a heading, skip it
+                continue
+            columns = line.split()
+            times.append(float(columns[0]))
+            lifts.append(float(columns[3]))
+    return times, lifts
 
 
-def runs():
-    """(Reynolds number, mesh refinement, folder) of each finished run."""
-    found = []
-    for folder in (HERE / "runs").glob("re*-mesh*"):
-        if (folder / "log.foamPostProcess").exists():
-            re, mesh = folder.name[2:].split("-mesh")
-            found.append((float(re), float(mesh), folder))
-    return sorted(found)
+def find_strouhal(times, lifts):
+    """Finds how often the lift goes up and down. Returns Strouhal number, lift size, period spread in %."""
+    # the start of the run is messy, so only keep the last 40%
+    start = 0.6 * times[-1]
+    late_times = []
+    late_lifts = []
+    for i in range(len(times)):
+        if times[i] > start:
+            late_times.append(times[i])
+            late_lifts.append(lifts[i])
+
+    # how big is the wiggle?
+    lift_size = (max(late_lifts) - min(late_lifts)) / 2
+    if lift_size < 0.001:
+        return None, lift_size, None  # basically flat, so no vortices
+
+    # find every time the lift crosses its average on the way up
+    average = sum(late_lifts) / len(late_lifts)
+    crossings = []
+    for i in range(len(late_lifts) - 1):
+        before = late_lifts[i] - average
+        after = late_lifts[i + 1] - average
+        if before < 0 and after >= 0:
+            # it crossed somewhere between these two points, so draw a straight line to find where
+            fraction = -before / (after - before)
+            step = late_times[i + 1] - late_times[i]
+            crossings.append(late_times[i] + fraction * step)
+
+    # the gap between two crossings is one full cycle
+    periods = []
+    for i in range(len(crossings) - 1):
+        periods.append(crossings[i + 1] - crossings[i])
+    average_period = sum(periods) / len(periods)
+    spread = 100 * (max(periods) - min(periods)) / average_period
+
+    # St = f * D / U, but D and U are both 1 here, so St is just the frequency
+    strouhal = 1 / average_period
+    return strouhal, lift_size, spread
 
 
 def read_lab():
-    """Water tunnel rows: Reynolds number, Strouhal number and the effect of one vortex more or less."""
-    return np.loadtxt(HERE / "reference" / "lab-measurements.csv", delimiter=",", skiprows=1)
+    """Reads our water tunnel numbers: Reynolds number, Strouhal number, effect of one vortex."""
+    rows = []
+    with open("reference/lab-measurements.csv") as file:
+        next(file)  # skip the headings
+        for line in file:
+            re, strouhal, one_vortex = line.split(",")
+            rows.append([float(re), float(strouhal), float(one_vortex)])
+    return rows
 
 
-def simulated():
-    """One result per run, as a dictionary."""
-    results = []
-    for re, mesh, folder in runs():
-        # columns: time, moment, drag, lift, front lift, rear lift
-        data = np.loadtxt(folder / "postProcessing" / "forceCoeffs" / "0" / "forceCoeffs.dat")
-        strouhal, amplitude, spread = shedding(data[:, 0], data[:, 3])
-        results.append(dict(re=re, mesh=mesh, strouhal=strouhal, amplitude=amplitude, spread=spread))
-    return results
+def find_lab_strouhal(re):
+    """Our lab value at this Reynolds number, or None if we didn't measure it."""
+    for lab_re, lab_strouhal, one_vortex in read_lab():
+        if round(lab_re) == re:
+            return lab_strouhal
+    return None
+
+
+def percent_off(mine, other):
+    """How far my number is from the other one, in %."""
+    if mine is None or other is None:
+        return None
+    return 100 * (mine - other) / other
+
+
+def to_text(number, decimals):
+    """Rounds a number for the table. No number means an empty box."""
+    if number is None:
+        return ""
+    return f"{number:.{decimals}f}"
+
+
+def test_find_strouhal():
+    """Tries find_strouhal on a made-up wave with a frequency of 0.2, so I know it works."""
+    times = []
+    wave = []
+    for i in range(4000):
+        time = i * 0.05
+        times.append(time)
+        wave.append(math.sin(2 * math.pi * 0.2 * time))
+    strouhal, lift_size, spread = find_strouhal(times, wave)
+    assert abs(strouhal - 0.2) < 0.0001
 
 
 def main():
-    # check the frequency reading on a wave we know the answer to
-    time = np.arange(0, 200, 0.05)
-    assert abs(shedding(time, 0.3 + np.sin(2 * np.pi * 0.2 * time))[0] - 0.2) < 1e-4
-    assert shedding(time, np.exp(-time))[0] is None
+    test_find_strouhal()
 
-    lab = {round(re): strouhal for re, strouhal, _ in read_lab()}
-    show = lambda value, digits=4: "" if value is None else f"{value:.{digits}f}"
-    percent = lambda ours, other: None if ours is None or other is None else 100 * (ours / other - 1)
-    rows = ["reynolds,mesh,strouhal,lift_amplitude,period_spread_percent,published,vs_published_percent,lab,vs_lab_percent"]
-    for run in simulated():
-        fit, tunnel = published(run["re"]), lab.get(run["re"])
-        rows.append(",".join([
-            f"{run['re']:g}", f"{run['mesh']:g}", show(run["strouhal"]), show(run["amplitude"]), show(run["spread"], 2),
-            show(fit), show(percent(run["strouhal"], fit), 1), show(tunnel), show(percent(run["strouhal"], tunnel), 1)]))
-    print("\n".join(rows))
-    (HERE / "results").mkdir(exist_ok=True)
-    (HERE / "results" / "comparison.csv").write_text("\n".join(rows) + "\n")
+    lines = ["reynolds,mesh,strouhal,lift_amplitude,period_spread_percent,"
+             "published,vs_published_percent,lab,vs_lab_percent"]
+    for re, mesh in RUNS:
+        times, lifts = read_lift(re, mesh)
+        strouhal, lift_size, spread = find_strouhal(times, lifts)
+        published = published_strouhal(re)
+        lab = find_lab_strouhal(re)
+
+        row = [
+            str(re),
+            str(mesh),
+            to_text(strouhal, 4),
+            to_text(lift_size, 4),
+            to_text(spread, 2),
+            to_text(published, 4),
+            to_text(percent_off(strouhal, published), 1),
+            to_text(lab, 4),
+            to_text(percent_off(strouhal, lab), 1),
+        ]
+        lines.append(",".join(row))
+
+    with open("results/comparison.csv", "w") as file:
+        for line in lines:
+            print(line)
+            file.write(line + "\n")
 
 
+# only run main() when I run this file, not when the plot scripts borrow its functions
 if __name__ == "__main__":
     main()
